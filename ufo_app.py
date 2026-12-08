@@ -1,4 +1,4 @@
-from fastapi import FastAPI #creates FastAPI object
+from fastapi import FastAPI, Body, HTTPException #creates FastAPI object
 from fastapi.responses import HTMLResponse #Send HTML to the browser
 import csv
 
@@ -10,7 +10,7 @@ app = FastAPI()#A fastAPI object
 def home() -> str:
     return "<h1>Welcome to the UFO Sightings API!</h1>"
 
-def load_ufo_data(filepath: str) ->list[dict]:
+def load_data(filepath: str) ->list[dict]:
     sightings =[]
     with open(filepath,mode = 'r', encoding='utf-8') as file:
         reader = csv.DictReader(file)
@@ -24,16 +24,47 @@ def load_ufo_data(filepath: str) ->list[dict]:
 
 # FastAPI sends the list of dictionaries back as a JSON list
 
-#change get_sightings so if a query param is provided it is used in a search. We will code one for country
-
-#if there is a country in the url it populates country param, otherwise it remains ""
-def get_sightings(country: str = "")->list[dict]:
+#change get_sightings to return 
+#ALL if not query parameter
+#Matches for country (if country query parameter)
+#Matches for country AND state if both are query parameters
+def get_sightings(country: str = "", state: str = "", page: int = 1, per_page: int = 10)->list[dict]:
     #read the CSV file into a list.
-    sightings = load_ufo_data('data/sightings.csv')    
+    sightings = load_data('data/sightings.csv')    
     
+    # if country:
+    #     sightings = [sighting for sighting in sightings if sighting['country'].strip().lower() == country.strip().lower()]
+    #     if state:
+    #         sightings = [sighting for sighting in sightings if sighting['state'].strip().lower() == state.strip().lower()]
+
+    #Change to loop through the data only ONCE using ONE list comprehension
     if country:
-        sightings = [sighting for sighting in sightings if sighting['country'].strip().lower() == country.strip().lower()]
+        sightings = [sighting for sighting in sightings if sighting["country"].strip().lower() == country.strip().lower() 
+                     and (not state or sighting["state"].strip().lower() == state)]
+    #paging
+    start = (page - 1) * per_page
+    end = start + per_page
+
     # FastAPI sends them as JSON
-    return sightings
+    return sightings [start:end]#return the list items (dictionaries) from the start index, up to the end index
+
+
+
+#create a new route called research_stations that will return all the research stations
+@app.get("/research_stations")
+def get_research_stations()->list[dict]: 
+    return load_data("data/research_stations.csv")
+
+#Create a post to add a research station #201 means data post success
+@app.post("/add_research_station", status_code = 201)  #Body defines that the param values are coming from JSON
+def add_research_station(name: str = Body(default = ""),location: str = Body(default=""))->dict:
+    if not name or not location:
+        raise HTTPException(status_code=400, detail = "Name and Location are required")
+    with open("data/research_stations.csv", mode = "a", newline="", encoding = "utf-8") as file:
+        field_names = ["name","location"]
+        writer = csv.DictWriter(file, fieldnames= field_names)
+        writer.writerow({"name":name,"location":location})
+    return {"message":"Research station added!"}
+
 
 
