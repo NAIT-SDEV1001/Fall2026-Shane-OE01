@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Body, HTTPException #creates FastAPI object
 from fastapi.responses import HTMLResponse #Send HTML to the browser
 import csv
+from pydantic import BaseModel, Field, ConfigDict
 
 app = FastAPI()#A fastAPI object
 
@@ -55,16 +56,43 @@ def get_sightings(country: str = "", state: str = "", page: int = 1, per_page: i
 def get_research_stations()->list[dict]: 
     return load_data("data/research_stations.csv")
 
+
+#pydantic is a library that allows us to describe and validate data
+#Create a pydantic class for research station
+class ResearchStation(BaseModel):
+    name: str = Field(min_length=4, max_length=20)
+    location: str = Field(min_length=4, max_length=30)
+    model_config = ConfigDict(str_strip_whitespace=True)
+    capacity: int = Field(ge=1, le=40)#range of 1-40 inclusive
+
+    
 #Create a post to add a research station #201 means data post success
 @app.post("/add_research_station", status_code = 201)  #Body defines that the param values are coming from JSON
-def add_research_station(name: str = Body(default = ""),location: str = Body(default=""))->dict:
-    if not name or not location:
-        raise HTTPException(status_code=400, detail = "Name and Location are required")
+def add_research_station(station:ResearchStation)->dict:
+    # if not name or not location:
+    #     raise HTTPException(status_code=400, detail = "Name and Location are required")
     with open("data/research_stations.csv", mode = "a", newline="", encoding = "utf-8") as file:
         field_names = ["name","location"]
         writer = csv.DictWriter(file, fieldnames= field_names)
-        writer.writerow({"name":name,"location":location})
+        writer.writerow({"name":station.name,"location":station.location,"capacity":station.capacity})
     return {"message":"Research station added!"}
+
+
+@app.post('/report_sighting', status_code = 201)
+def report_sighting(city: str = Body(default=''), state: str = Body(default=''),country:str = Body(default=''))->dict:
+    if not city.strip():
+        raise HTTPException(status_code=400, detail="City is required")
+    if not state.strip():
+        raise HTTPException(status_code=400, detail="State is required")
+    if not country.strip():
+        raise HTTPException(status_code=400, detail="Country is required")
+
+    with open("data/reported_sightings.csv",mode='a',newline='', encoding = 'utf-8')as file:
+        fieldnames = ['city', 'state', 'country']
+        writer = csv.DictWriter(file, fieldnames=fieldnames)           
+        writer.writerow({'city':city.strip(),'state':state.strip(),'country':country.strip()})
+
+    return {"message": "Sighting has been reported!"}
 
 
 
